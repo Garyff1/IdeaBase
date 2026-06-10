@@ -1,0 +1,23 @@
+﻿# Flutter
+.dart_tool/
+.packages
+*.iml
+build/
+*.lock
+
+# Android
+android/.gradle/
+android/local.properties
+android/app/google-services.json
+
+# iOS
+ios/Pods/
+ios/.symlinks/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
