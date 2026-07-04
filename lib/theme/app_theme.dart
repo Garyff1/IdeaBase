@@ -2,16 +2,18 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_typography.dart';
 
-/// 创意库完整主题配置
+/// 创意库完整主题配置 V2
 class AppTheme {
   // ─── 深色主题 ───
-  static ThemeData get darkTheme {
+  static ThemeData darkTheme() {
     return ThemeData(
       brightness: Brightness.dark,
+      useMaterial3: true,
       scaffoldBackgroundColor: AppColors.darkBg,
       colorScheme: const ColorScheme.dark(
         primary: AppColors.accent,
-        secondary: AppColors.accentLight,
+        secondary: AppColors.violet,
+        tertiary: AppColors.mint,
         surface: AppColors.darkSurface,
         error: AppColors.accent,
       ),
@@ -22,11 +24,11 @@ class AppTheme {
         centerTitle: false,
         foregroundColor: AppColors.darkTextPrimary,
       ),
-      cardTheme: CardThemeData(
-        color: AppColors.darkCard,
+      cardTheme: CardTheme(
+        color: AppColors.darkSurface,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
         ),
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
@@ -35,14 +37,6 @@ class AppTheme {
         unselectedItemColor: AppColors.darkTextSecondary,
         type: BottomNavigationBarType.fixed,
         elevation: 0,
-        selectedLabelStyle: const TextStyle(
-          fontWeight: FontWeight.w700,
-          fontSize: 11,
-        ),
-        unselectedLabelStyle: const TextStyle(
-          fontWeight: FontWeight.w500,
-          fontSize: 10,
-        ),
       ),
       dividerTheme: const DividerThemeData(
         color: AppColors.darkDivider,
@@ -51,9 +45,7 @@ class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.darkSurface,
         selectedColor: AppColors.accent,
-        labelStyle: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
+        labelStyle: AppTypography.label.copyWith(
           color: AppColors.darkTextPrimary,
         ),
         shape: RoundedRectangleBorder(
@@ -76,23 +68,28 @@ class AppTheme {
           borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
         ),
-        hintStyle: const TextStyle(
-          color: AppColors.darkTextSecondary,
+        hintStyle: TextStyle(
+          color: AppColors.darkTextTertiary,
           fontSize: 14,
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       ),
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
     );
   }
 
   // ─── 浅色主题 ───
-  static ThemeData get lightTheme {
+  static ThemeData lightTheme() {
     return ThemeData(
       brightness: Brightness.light,
+      useMaterial3: true,
       scaffoldBackgroundColor: AppColors.lightBg,
       colorScheme: const ColorScheme.light(
         primary: AppColors.accent,
-        secondary: AppColors.accentLight,
+        secondary: AppColors.violet,
+        tertiary: AppColors.mint,
         surface: AppColors.lightSurface,
         error: AppColors.accent,
       ),
@@ -104,25 +101,29 @@ class AppTheme {
         foregroundColor: AppColors.lightTextPrimary,
         iconTheme: IconThemeData(color: AppColors.lightTextPrimary),
       ),
-      cardTheme: CardThemeData(
-        color: AppColors.lightCard,
+      cardTheme: CardTheme(
+        color: AppColors.lightBgElevated,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
         ),
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: AppColors.lightBg.withValues(alpha: 0.85),
+        backgroundColor: AppColors.lightBg.withValues(alpha: 0.9),
         selectedItemColor: AppColors.accent,
         unselectedItemColor: AppColors.lightTextSecondary,
         type: BottomNavigationBarType.fixed,
         elevation: 0,
       ),
+      dividerTheme: const DividerThemeData(
+        color: AppColors.lightDivider,
+        thickness: 0.5,
+      ),
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.lightSurface,
         selectedColor: AppColors.accent,
-        labelStyle: const TextStyle(
-          fontSize: 12, fontWeight: FontWeight.w600,
+        labelStyle: AppTypography.label.copyWith(
+          color: AppColors.lightTextPrimary,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(100),
@@ -133,6 +134,26 @@ class AppTheme {
         backgroundColor: AppColors.accent,
         foregroundColor: Colors.white,
       ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.lightSurface,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+        ),
+        hintStyle: TextStyle(
+          color: AppColors.lightTextTertiary,
+          fontSize: 14,
+        ),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      ),
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
     );
   }
 }

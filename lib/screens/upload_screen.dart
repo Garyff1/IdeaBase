@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import '../animations/spring_animation.dart';
+import '../models/idea.dart';
+import '../repositories/idea_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import '../widgets/creative_background.dart';
+import '../widgets/pressable.dart';
 
-/// 上传/发布页
-/// 分步骤卡片式表单（Step 1 媒体 → Step 2 标题与描述 → Step 3 标签 → Step 4 发布）
-/// 步骤切换用 slide + fade 横向过渡
-/// 媒体上传区虚线描边，点击脉冲动画
-/// 标签 chip 输入模式，添加时 chip 从输入框飞出
+/// 上传页 UploadScreen
+/// 4 步引导流程：分类 → 标题/描述 → 标签 → 预览发布
+/// 每步带步骤指示器、校验、底部主按钮，发布后真正写入 repository
 class UploadScreen extends StatefulWidget {
   const UploadScreen({super.key});
 
@@ -14,65 +19,137 @@ class UploadScreen extends StatefulWidget {
   State<UploadScreen> createState() => _UploadScreenState();
 }
 
-class _UploadScreenState extends State<UploadScreen>
-    with TickerProviderStateMixin {
-  int _currentStep = 0;
-  late final PageController _pageController;
-  late final AnimationController _pulseController;
+class _UploadState {
+  String category = '设计';
+  String title = '';
+  String description = '';
+  List<String> tags = [];
+  String authorName = '我';
+  IdeaMood mood = IdeaMood.coral;
+}
 
-  // Form data
-  String _title = '';
-  String _description = '';
-  final List<String> _tags = [];
+class _UploadScreenState extends State<UploadScreen>
+    with SingleTickerProviderStateMixin {
+  final int _totalSteps = 4;
+  int _currentStep = 0;
+  final _UploadState _state = _UploadState();
+  late final AnimationController _stepController;
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _descController = TextEditingController();
   final TextEditingController _tagController = TextEditingController();
-  bool _hasMedia = false;
 
   @override
   void initState() {
     super.initState();
-    _pageController = PageController();
-    _pulseController = AnimationController(
+    _stepController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1000),
-    )..repeat(reverse: true);
+      duration: AppDurations.stepTransition,
+    );
+    _stepController.forward();
   }
 
   @override
   void dispose() {
-    _pageController.dispose();
-    _pulseController.dispose();
+    _stepController.dispose();
+    _titleController.dispose();
+    _descController.dispose();
     _tagController.dispose();
     super.dispose();
   }
 
+  bool get _canProceed {
+    switch (_currentStep) {
+      case 0:
+        return _state.category.isNotEmpty;
+      case 1:
+        return _state.title.trim().isNotEmpty &&
+            _state.description.trim().isNotEmpty;
+      case 2:
+        return true; // 标签可选
+      case 3:
+        return true;
+      default:
+        return false;
+    }
+  }
+
   void _nextStep() {
-    if (_currentStep < 3) {
-      _pageController.animateToPage(
-        _currentStep + 1,
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOutCubic,
+    if (!_canProceed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_stepHint()),
+          duration: const Duration(milliseconds: 1200),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.accent,
+        ),
       );
+      return;
+    }
+    if (_currentStep < _totalSteps - 1) {
+      HapticFeedback.selectionClick();
       setState(() => _currentStep++);
+      _stepController.forward(from: 0);
     }
   }
 
   void _prevStep() {
     if (_currentStep > 0) {
-      _pageController.animateToPage(
-        _currentStep - 1,
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOutCubic,
-      );
+      HapticFeedback.selectionClick();
       setState(() => _currentStep--);
+      _stepController.forward(from: 0);
+    } else {
+      Navigator.of(context).pop();
     }
   }
 
-  void _addTag(String tag) {
-    final t = tag.trim();
-    if (t.isNotEmpty && !_tags.contains(t)) {
-      setState(() => _tags.add(t));
-      _tagController.clear();
+  String _stepHint() {
+    switch (_currentStep) {
+      case 1:
+        return '请填写标题和描述';
+      default:
+        return '请完成当前步骤';
     }
+  }
+
+  void _publish() {
+    final repo = context.read<IdeaRepository>();
+    final idea = Idea(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      title: _state.title.trim(),
+      description: _state.description.trim(),
+      authorName: _state.authorName,
+      category: _state.category,
+      mood: Idea.moodForCategory(_state.category),
+      tags: _state.tags,
+      likes: 0,
+      favorites: 0,
+      comments: 0,
+      createdAt: DateTime.now(),
+    );
+    repo.addIdea(idea);
+    HapticFeedback.heavyImpact();
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('创意已发布！'),
+        duration: const Duration(milliseconds: 1500),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.mint,
+      ),
+    );
+  }
+
+  void _addTag() {
+    final t = _tagController.text.trim();
+    if (t.isEmpty) return;
+    if (_state.tags.contains(t)) {
+      _tagController.clear();
+      return;
+    }
+    setState(() {
+      _state.tags.add(t);
+      _tagController.clear();
+    });
   }
 
   @override
@@ -80,265 +157,172 @@ class _UploadScreenState extends State<UploadScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: isDark ? AppColors.darkBg : AppColors.lightBg,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ─── 顶栏 ───
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-              child: Row(
-                children: [
-                  Text(
-                    '发布创意',
-                    style: AppTypography.displayMedium.copyWith(
-                      fontSize: 28,
-                      color: isDark ? Colors.white : AppColors.lightTextPrimary,
-                    ),
+      backgroundColor: AppColors.bgFor(isDark),
+      extendBodyBehindAppBar: true,
+      body: Stack(
+        children: [
+          CreativeBackground(
+            isDark: isDark,
+            blobColors: const [
+              AppColors.mint,
+              AppColors.accent,
+              AppColors.amber,
+            ],
+          ),
+          SafeArea(
+            child: Column(
+              children: [
+                _TopBar(
+                  isDark: isDark,
+                  onBack: _prevStep,
+                  currentStep: _currentStep,
+                  totalSteps: _totalSteps,
+                ),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: AppDurations.stepTransition,
+                    switchInCurve: SpringCurves.cardEntry,
+                    switchOutCurve: Curves.easeIn,
+                    child: _buildStep(isDark),
                   ),
-                  const Spacer(),
-                  // 取消
-                  GestureDetector(
-                    onTap: () {
-                      // 清空表单回到第一步
-                      setState(() {
-                        _currentStep = 0;
-                        _title = '';
-                        _description = '';
-                        _tags.clear();
-                        _hasMedia = false;
-                      });
-                      _pageController.jumpToPage(0);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '取消',
-                        style: AppTypography.body.copyWith(
-                          color: AppColors.darkTextSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+                _BottomBar(
+                  isDark: isDark,
+                  canProceed: _canProceed,
+                  isLastStep: _currentStep == _totalSteps - 1,
+                  onBack: _prevStep,
+                  onNext: _nextStep,
+                  onPublish: _publish,
+                ),
+              ],
             ),
-
-            // ─── 进度指示器 ───
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              child: Row(
-                children: List.generate(4, (i) {
-                  final isActive = i <= _currentStep;
-                  return Expanded(
-                    child: Container(
-                      height: 3,
-                      margin: EdgeInsets.only(right: i < 3 ? 6 : 0),
-                      decoration: BoxDecoration(
-                        color: isActive ? AppColors.accent : (isDark ? AppColors.darkDivider : AppColors.lightDivider),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  );
-                }),
-              ),
-            ),
-
-            // ─── 步骤表单主体 ───
-            Expanded(
-              child: PageView(
-                controller: _pageController,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  _StepMedia(pulseController: _pulseController, hasMedia: _hasMedia, onMediaAdded: () => setState(() => _hasMedia = true)),
-                  _StepDetails(title: _title, description: _description, onTitleChanged: (v) => _title = v, onDescChanged: (v) => _description = v),
-                  _StepTags(tags: _tags, tagController: _tagController, onAddTag: _addTag, onRemoveTag: (t) => setState(() => _tags.remove(t))),
-                  _StepPreview(title: _title, description: _description, tags: _tags, hasMedia: _hasMedia),
-                ],
-              ),
-            ),
-
-            // ─── 底部按钮 ───
-            Padding(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(context).padding.bottom + 16),
-              child: Row(
-                children: [
-                  if (_currentStep > 0)
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: _prevStep,
-                        child: Container(
-                          height: 50,
-                          decoration: BoxDecoration(
-                            color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Center(
-                            child: Text('上一步', style: AppTypography.subtitle.copyWith(
-                              color: AppColors.darkTextSecondary,
-                            )),
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (_currentStep > 0) const SizedBox(width: 12),
-                  Expanded(
-                    flex: _currentStep == 0 ? 1 : 1,
-                    child: GestureDetector(
-                      onTap: _currentStep == 3 ? () {} : _nextStep,
-                      child: Container(
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: AppColors.accent,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Center(
-                          child: Text(
-                            _currentStep == 3 ? '发布' : '下一步',
-                            style: AppTypography.subtitle.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
+
+  Widget _buildStep(bool isDark) {
+    switch (_currentStep) {
+      case 0:
+        return _StepCategory(
+          isDark: isDark,
+          state: _state,
+          onSelect: (cat) {
+            setState(() {
+              _state.category = cat;
+              _state.mood = Idea.moodForCategory(cat);
+            });
+          },
+        );
+      case 1:
+        return _StepContent(
+          isDark: isDark,
+          titleController: _titleController,
+          descController: _descController,
+          state: _state,
+          onTitleChanged: (v) => setState(() => _state.title = v),
+          onDescChanged: (v) => setState(() => _state.description = v),
+        );
+      case 2:
+        return _StepTags(
+          isDark: isDark,
+          tagController: _tagController,
+          state: _state,
+          onAdd: _addTag,
+          onRemove: (t) => setState(() => _state.tags.remove(t)),
+        );
+      case 3:
+        return _StepPreview(
+          isDark: isDark,
+          state: _state,
+        );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
 }
 
-// ─── Step 1: 媒体上传 ───
-class _StepMedia extends StatelessWidget {
-  final AnimationController pulseController;
-  final bool hasMedia;
-  final VoidCallback onMediaAdded;
+class _TopBar extends StatelessWidget {
+  final bool isDark;
+  final VoidCallback onBack;
+  final int currentStep;
+  final int totalSteps;
 
-  const _StepMedia({
-    required this.pulseController,
-    required this.hasMedia,
-    required this.onMediaAdded,
+  const _TopBar({
+    required this.isDark,
+    required this.onBack,
+    required this.currentStep,
+    required this.totalSteps,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(12, 8, 20, 8),
+      child: Row(
         children: [
-          Text('Step 1', style: AppTypography.label.copyWith(
-            color: AppColors.accent, fontWeight: FontWeight.w700, letterSpacing: 2,
-          )),
-          const SizedBox(height: 8),
-          Text('上传封面', style: AppTypography.title.copyWith(
-            color: isDark ? Colors.white : AppColors.lightTextPrimary,
-          )),
-          const SizedBox(height: 6),
-          Text('支持 JPG / PNG / GIF / MP4', style: AppTypography.body.copyWith(
-            color: AppColors.darkTextSecondary,
-          )),
-          const SizedBox(height: 20),
-
-          // ─── 媒体上传区 ───
+          Pressable(
+            onTap: onBack,
+            pressedScale: 0.9,
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: AppColors.surfaceFor(isDark).withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.dividerFor(isDark).withValues(alpha: 0.6),
+                  width: 0.5,
+                ),
+              ),
+              child: Icon(
+                Icons.arrow_back_rounded,
+                color: AppColors.textPrimaryFor(isDark),
+                size: 20,
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
           Expanded(
-            child: AnimatedBuilder(
-              animation: pulseController,
-              builder: (context, _) {
-                return GestureDetector(
-                  onTap: onMediaAdded,
-                  child: Container(
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: hasMedia ? AppColors.accent : AppColors.darkDivider,
-                        width: hasMedia ? 2 : 1.5,
-                        strokeAlign: BorderSide.strokeAlignInside,
-                      ),
-                      color: hasMedia
-                          ? AppColors.accent.withValues(alpha: 0.05)
-                          : Colors.transparent,
-                    ),
-                    child: hasMedia
-                        ? Stack(
-                            children: [
-                              // 模拟封面预览
-                              Container(
-                                decoration: BoxDecoration(
-                                  color: AppColors.accent.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                                child: const Center(
-                                  child: Icon(
-                                    Icons.check_circle_rounded,
-                                    color: AppColors.accent,
-                                    size: 48,
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                top: 12, right: 12,
-                                child: GestureDetector(
-                                  onTap: () {},
-                                  child: Container(
-                                    padding: const EdgeInsets.all(6),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.darkBg.withValues(alpha: 0.6),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(Icons.close_rounded, color: Colors.white, size: 16),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          )
-                        : Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Transform.scale(
-                                  scale: 1 + pulseController.value * 0.05,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(16),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.accent.withValues(alpha: 0.08),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(
-                                      Icons.cloud_upload_outlined,
-                                      color: AppColors.accent,
-                                      size: 32,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-                                Text('点击或拖拽上传', style: AppTypography.title.copyWith(
-                                  color: AppColors.darkTextSecondary,
-                                )),
-                                const SizedBox(height: 4),
-                                Text('最大 50MB', style: AppTypography.body.copyWith(
-                                  color: AppColors.darkTextSecondary.withValues(alpha: 0.6),
-                                )),
-                              ],
-                            ),
-                          ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '发布创意',
+                  style: AppTypography.headline.copyWith(
+                    fontSize: 18,
+                    color: AppColors.textPrimaryFor(isDark),
                   ),
-                );
-              },
+                ),
+                const SizedBox(height: 4),
+                // 步骤指示器
+                Row(
+                  children: List.generate(totalSteps, (i) {
+                    final active = i <= currentStep;
+                    return Expanded(
+                      child: Container(
+                        height: 3,
+                        margin: EdgeInsets.only(right: i == totalSteps - 1 ? 0 : 4),
+                        decoration: BoxDecoration(
+                          color: active
+                              ? AppColors.accent
+                              : AppColors.dividerFor(isDark),
+                          borderRadius: BorderRadius.circular(100),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            '${currentStep + 1}/$totalSteps',
+            style: AppTypography.label.copyWith(
+              color: AppColors.textSecondaryFor(isDark),
+              fontSize: 10,
             ),
           ),
         ],
@@ -347,75 +331,337 @@ class _StepMedia extends StatelessWidget {
   }
 }
 
-// ─── Step 2: 标题与描述 ───
-class _StepDetails extends StatelessWidget {
-  final String title, description;
-  final ValueChanged<String> onTitleChanged, onDescChanged;
+class _BottomBar extends StatelessWidget {
+  final bool isDark;
+  final bool canProceed;
+  final bool isLastStep;
+  final VoidCallback onBack;
+  final VoidCallback onNext;
+  final VoidCallback onPublish;
 
-  const _StepDetails({
-    required this.title, required this.description,
-    required this.onTitleChanged, required this.onDescChanged,
+  const _BottomBar({
+    required this.isDark,
+    required this.canProceed,
+    required this.isLastStep,
+    required this.onBack,
+    required this.onNext,
+    required this.onPublish,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: EdgeInsets.fromLTRB(20, 12, 20,
+          MediaQuery.of(context).padding.bottom + 16),
+      child: Row(
+        children: [
+          Pressable(
+            onTap: onBack,
+            pressedScale: 0.96,
+            child: Container(
+              height: 52,
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceFor(isDark),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: AppColors.dividerFor(isDark).withValues(alpha: 0.6),
+                  width: 0.5,
+                ),
+              ),
+              child: Center(
+                child: Text(
+                  '上一步',
+                  style: AppTypography.subtitle.copyWith(
+                    color: AppColors.textSecondaryFor(isDark),
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Pressable(
+              onTap: isLastStep ? onPublish : onNext,
+              pressedScale: 0.97,
+              child: Opacity(
+                opacity: canProceed ? 1.0 : 0.5,
+                child: Container(
+                  height: 52,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [AppColors.accent, AppColors.accentDark],
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.accent.withValues(alpha: 0.3),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          isLastStep
+                              ? Icons.rocket_launch_rounded
+                              : Icons.arrow_forward_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          isLastStep ? '发布创意' : '继续',
+                          style: AppTypography.title.copyWith(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── 步骤 1：选择分类 ───
+class _StepCategory extends StatelessWidget {
+  final bool isDark;
+  final _UploadState state;
+  final void Function(String) onSelect;
+
+  const _StepCategory({
+    required this.isDark,
+    required this.state,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cats = Idea.allCategories.where((c) => c != '推荐').toList();
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Step 2', style: AppTypography.label.copyWith(
-            color: AppColors.accent, fontWeight: FontWeight.w700, letterSpacing: 2,
-          )),
-          const SizedBox(height: 8),
-          Text('标题与描述', style: AppTypography.title.copyWith(
-            color: isDark ? Colors.white : AppColors.lightTextPrimary,
-          )),
-          const SizedBox(height: 6),
-          Text('用文字让你的创意更清晰', style: AppTypography.body.copyWith(
-            color: AppColors.darkTextSecondary,
-          )),
+          _StepTitle(
+            isDark: isDark,
+            index: '01',
+            title: '选择分类',
+            subtitle: '你的创意属于哪个领域？',
+          ),
           const SizedBox(height: 24),
-          TextField(
-            onChanged: onTitleChanged,
-            decoration: InputDecoration(
-              hintText: '创意标题',
-              filled: true,
-              fillColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: cats.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 2.6,
+            ),
+            itemBuilder: (context, i) {
+              final cat = cats[i];
+              final mood = Idea.moodForCategory(cat);
+              final isSel = state.category == cat;
+              return Pressable(
+                onTap: () => onSelect(cat),
+                pressedScale: 0.96,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: SpringCurves.fastElastic,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: isSel
+                        ? mood.start.withValues(alpha: 0.14)
+                        : AppColors.surfaceFor(isDark),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isSel
+                          ? mood.start
+                          : AppColors.dividerFor(isDark).withValues(alpha: 0.6),
+                      width: isSel ? 1.5 : 0.5,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: mood.gradient,
+                          ),
+                          shape: BoxShape.circle,
+                        ),
+                        child: isSel
+                            ? const Icon(
+                                Icons.check_rounded,
+                                color: Colors.white,
+                                size: 16,
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              cat,
+                              style: AppTypography.title.copyWith(
+                                fontSize: 14,
+                                color: AppColors.textPrimaryFor(isDark),
+                              ),
+                            ),
+                            Text(
+                              mood.label,
+                              style: AppTypography.caption.copyWith(
+                                fontSize: 9,
+                                color: AppColors.textTertiaryFor(isDark),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── 步骤 2：标题与描述 ───
+class _StepContent extends StatelessWidget {
+  final bool isDark;
+  final TextEditingController titleController;
+  final TextEditingController descController;
+  final _UploadState state;
+  final ValueChanged<String> onTitleChanged;
+  final ValueChanged<String> onDescChanged;
+
+  const _StepContent({
+    required this.isDark,
+    required this.titleController,
+    required this.descController,
+    required this.state,
+    required this.onTitleChanged,
+    required this.onDescChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _StepTitle(
+            isDark: isDark,
+            index: '02',
+            title: '描述你的创意',
+            subtitle: '一句话讲清楚核心，长一点也行',
+          ),
+          const SizedBox(height: 24),
+          // 标题
+          _FieldLabel(isDark: isDark, label: '标题', hint: '15 字以内最佳'),
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surfaceFor(isDark),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: state.title.isNotEmpty
+                    ? AppColors.accent.withValues(alpha: 0.6)
+                    : AppColors.dividerFor(isDark).withValues(alpha: 0.5),
+                width: 1,
               ),
             ),
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: isDark ? Colors.white : AppColors.lightTextPrimary,
+            child: TextField(
+              controller: titleController,
+              onChanged: onTitleChanged,
+              maxLength: 30,
+              style: AppTypography.title.copyWith(
+                fontSize: 16,
+                color: AppColors.textPrimaryFor(isDark),
+              ),
+              decoration: InputDecoration(
+                hintText: '比如「空·白 — 极简日记本」',
+                hintStyle: AppTypography.body.copyWith(
+                  color: AppColors.textTertiaryFor(isDark),
+                  fontSize: 14,
+                ),
+                counterStyle: AppTypography.caption.copyWith(
+                  color: AppColors.textTertiaryFor(isDark),
+                  fontSize: 9,
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16, vertical: 14),
+                border: InputBorder.none,
+              ),
             ),
           ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: TextField(
-              onChanged: onDescChanged,
-              maxLines: null,
-              expands: true,
-              textAlignVertical: TextAlignVertical.top,
-              decoration: InputDecoration(
-                hintText: '详细描述你的创意...',
-                filled: true,
-                fillColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
-                ),
-                contentPadding: const EdgeInsets.all(16),
+          const SizedBox(height: 20),
+          // 描述
+          _FieldLabel(isDark: isDark, label: '描述', hint: '详细说明'),
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surfaceFor(isDark),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: state.description.isNotEmpty
+                    ? AppColors.accent.withValues(alpha: 0.6)
+                    : AppColors.dividerFor(isDark).withValues(alpha: 0.5),
+                width: 1,
               ),
-              style: TextStyle(
+            ),
+            child: TextField(
+              controller: descController,
+              onChanged: onDescChanged,
+              maxLines: 6,
+              minLines: 4,
+              maxLength: 200,
+              style: AppTypography.body.copyWith(
                 fontSize: 14,
                 height: 1.6,
-                color: isDark ? Colors.white : AppColors.lightTextPrimary,
+                color: AppColors.textPrimaryFor(isDark),
+              ),
+              decoration: InputDecoration(
+                hintText: '它是怎么工作的？解决什么问题？为什么有趣？',
+                hintStyle: AppTypography.body.copyWith(
+                  color: AppColors.textTertiaryFor(isDark),
+                  fontSize: 13,
+                ),
+                counterStyle: AppTypography.caption.copyWith(
+                  color: AppColors.textTertiaryFor(isDark),
+                  fontSize: 9,
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16, vertical: 14),
+                border: InputBorder.none,
               ),
             ),
           ),
@@ -425,209 +671,453 @@ class _StepDetails extends StatelessWidget {
   }
 }
 
-// ─── Step 3: 标签 ───
+// ─── 步骤 3：标签 ───
 class _StepTags extends StatelessWidget {
-  final List<String> tags;
+  final bool isDark;
   final TextEditingController tagController;
-  final ValueChanged<String> onAddTag;
-  final ValueChanged<String> onRemoveTag;
+  final _UploadState state;
+  final VoidCallback onAdd;
+  final void Function(String) onRemove;
 
   const _StepTags({
-    required this.tags, required this.tagController,
-    required this.onAddTag, required this.onRemoveTag,
+    required this.isDark,
+    required this.tagController,
+    required this.state,
+    required this.onAdd,
+    required this.onRemove,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+    final suggestions = ['AI', '工具', '生活方式', 'UX', '极简', '社交', '健康', '艺术'];
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Step 3', style: AppTypography.label.copyWith(
-            color: AppColors.accent, fontWeight: FontWeight.w700, letterSpacing: 2,
-          )),
-          const SizedBox(height: 8),
-          Text('添加标签', style: AppTypography.title.copyWith(
-            color: isDark ? Colors.white : AppColors.lightTextPrimary,
-          )),
-          const SizedBox(height: 6),
-          Text('让更多人发现你的创意', style: AppTypography.body.copyWith(
-            color: AppColors.darkTextSecondary,
-          )),
+          _StepTitle(
+            isDark: isDark,
+            index: '03',
+            title: '添加标签',
+            subtitle: '最多 5 个，让别人更容易找到你',
+          ),
+          const SizedBox(height: 24),
+          // 输入框
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceFor(isDark),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppColors.dividerFor(isDark).withValues(alpha: 0.5),
+                      width: 1,
+                    ),
+                  ),
+                  child: TextField(
+                    controller: tagController,
+                    onSubmitted: (_) => onAdd(),
+                    style: AppTypography.body.copyWith(
+                      fontSize: 14,
+                      color: AppColors.textPrimaryFor(isDark),
+                    ),
+                    decoration: InputDecoration(
+                      hintText: '输入标签后回车',
+                      hintStyle: AppTypography.body.copyWith(
+                        color: AppColors.textTertiaryFor(isDark),
+                        fontSize: 13,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 14),
+                      border: InputBorder.none,
+                      isDense: true,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Pressable(
+                onTap: onAdd,
+                pressedScale: 0.94,
+                child: Container(
+                  height: 48,
+                  width: 48,
+                  decoration: BoxDecoration(
+                    color: AppColors.accent,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.add_rounded,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 20),
-
-          // ─── 标签输入框 + chip 飞出动画 ───
-          TextField(
-            controller: tagController,
-            onSubmitted: onAddTag,
-            decoration: InputDecoration(
-              hintText: '输入标签按回车添加',
-              filled: true,
-              fillColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
+          // 已选标签
+          if (state.tags.isNotEmpty) ...[
+            Text(
+              '已选 (${state.tags.length})',
+              style: AppTypography.caption.copyWith(
+                color: AppColors.textSecondaryFor(isDark),
+                fontSize: 10,
               ),
             ),
-            style: TextStyle(
-              fontSize: 14,
-              color: isDark ? Colors.white : AppColors.lightTextPrimary,
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: state.tags.map((t) {
+                return _RemovableTag(
+                  label: t,
+                  isDark: isDark,
+                  onRemove: () => onRemove(t),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 20),
+          ],
+          // 推荐标签
+          Text(
+            '推荐',
+            style: AppTypography.caption.copyWith(
+              color: AppColors.textSecondaryFor(isDark),
+              fontSize: 10,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: suggestions.where((s) => !state.tags.contains(s)).map((t) {
+              return Pressable(
+                onTap: () {
+                  tagController.text = t;
+                  onAdd();
+                },
+                pressedScale: 0.94,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceFor(isDark),
+                    borderRadius: BorderRadius.circular(100),
+                    border: Border.all(
+                      color: AppColors.dividerFor(isDark).withValues(alpha: 0.6),
+                      width: 0.5,
+                    ),
+                  ),
+                  child: Text(
+                    '+ $t',
+                    style: AppTypography.label.copyWith(
+                      color: AppColors.textSecondaryFor(isDark),
+                      fontSize: 10,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-          // ─── 标签列表 ───
-          Expanded(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: tags.map((tag) {
-                  return AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeOutBack,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.accent.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(100),
-                        border: Border.all(
-                          color: AppColors.accent.withValues(alpha: 0.3),
+class _RemovableTag extends StatelessWidget {
+  final String label;
+  final bool isDark;
+  final VoidCallback onRemove;
+  const _RemovableTag({
+    required this.label,
+    required this.isDark,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(100),
+        border: Border.all(
+          color: AppColors.accent.withValues(alpha: 0.3),
+          width: 0.5,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '#$label',
+            style: AppTypography.label.copyWith(
+              color: AppColors.accent,
+              fontSize: 10,
+            ),
+          ),
+          const SizedBox(width: 6),
+          GestureDetector(
+            onTap: onRemove,
+            child: const Icon(
+              Icons.close_rounded,
+              size: 12,
+              color: AppColors.accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── 步骤 4：预览 ───
+class _StepPreview extends StatelessWidget {
+  final bool isDark;
+  final _UploadState state;
+
+  const _StepPreview({required this.isDark, required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final mood = Idea.moodForCategory(state.category);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _StepTitle(
+            isDark: isDark,
+            index: '04',
+            title: '预览',
+            subtitle: '这就是你的创意在卡片里的样子',
+          ),
+          const SizedBox(height: 24),
+          // 预览卡片
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: mood.gradient,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: mood.start.withValues(alpha: 0.3),
+                  blurRadius: 24,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Stack(
+              children: [
+                Positioned(
+                  right: -10,
+                  bottom: -20,
+                  child: Text(
+                    state.title.isNotEmpty ? state.title[0] : '·',
+                    style: AppTypography.displayHero.copyWith(
+                      fontSize: 140,
+                      color: Colors.white.withValues(alpha: 0.16),
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.3),
+                          borderRadius: BorderRadius.circular(100),
+                        ),
+                        child: Text(
+                          state.category,
+                          style: AppTypography.label.copyWith(
+                            color: Colors.white,
+                            fontSize: 9,
+                          ),
                         ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      const SizedBox(height: 60),
+                      Text(
+                        state.title.isEmpty ? '（未填写标题）' : state.title,
+                        style: AppTypography.displaySmall.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 22,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        state.description.isEmpty
+                            ? '（未填写描述）'
+                            : state.description,
+                        style: AppTypography.body.copyWith(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          fontSize: 13,
+                          height: 1.6,
+                        ),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
                         children: [
-                          Text(tag, style: AppTypography.subtitle.copyWith(
-                            color: AppColors.accent,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          )),
-                          const SizedBox(width: 4),
-                          GestureDetector(
-                            onTap: () => onRemoveTag(tag),
-                            child: const Icon(Icons.close_rounded, color: AppColors.accent, size: 16),
+                          Container(
+                            width: 24,
+                            height: 24,
+                            decoration: const BoxDecoration(
+                              color: Colors.white30,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Center(
+                              child: Text(
+                                state.authorName.isNotEmpty
+                                    ? state.authorName[0]
+                                    : '?',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            state.authorName,
+                            style: AppTypography.caption.copyWith(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              fontSize: 11,
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  );
-                }).toList(),
-              ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
+          const SizedBox(height: 20),
+          // 标签总结
+          if (state.tags.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: state.tags.map((t) {
+                return Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceFor(isDark),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '#$t',
+                    style: AppTypography.label.copyWith(
+                      color: AppColors.textSecondaryFor(isDark),
+                      fontSize: 10,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
         ],
       ),
     );
   }
 }
 
-// ─── Step 4: 预览 ───
-class _StepPreview extends StatelessWidget {
-  final String title, description;
-  final List<String> tags;
-  final bool hasMedia;
+// ─── 通用组件 ───
+class _StepTitle extends StatelessWidget {
+  final bool isDark;
+  final String index;
+  final String title;
+  final String subtitle;
 
-  const _StepPreview({
-    required this.title, required this.description,
-    required this.tags, required this.hasMedia,
+  const _StepTitle({
+    required this.isDark,
+    required this.index,
+    required this.title,
+    required this.subtitle,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Step 4', style: AppTypography.label.copyWith(
-            color: AppColors.accent, fontWeight: FontWeight.w700, letterSpacing: 2,
-          )),
-          const SizedBox(height: 8),
-          Text('预览发布', style: AppTypography.title.copyWith(
-            color: isDark ? Colors.white : AppColors.lightTextPrimary,
-          )),
-          const SizedBox(height: 6),
-          Text('确认一下所有信息', style: AppTypography.body.copyWith(
-            color: AppColors.darkTextSecondary,
-          )),
-          const SizedBox(height: 20),
-
-          // ─── 预览卡片 ───
-          Expanded(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 封面占位
-                    Container(
-                      height: 180,
-                      decoration: BoxDecoration(
-                        color: hasMedia ? AppColors.accent.withValues(alpha: 0.15) : AppColors.darkDivider,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Center(
-                        child: Icon(
-                          hasMedia ? Icons.image_rounded : Icons.add_photo_alternate_outlined,
-                          color: hasMedia ? AppColors.accent : AppColors.darkTextSecondary,
-                          size: 40,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    // 标题
-                    Text(
-                      title.isEmpty ? '（未填写标题）' : title,
-                      style: AppTypography.displaySmall.copyWith(
-                        fontSize: 24,
-                        color: title.isEmpty ? AppColors.darkTextSecondary : (isDark ? Colors.white : AppColors.lightTextPrimary),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    // 描述
-                    Text(
-                      description.isEmpty ? '（未填写描述）' : description,
-                      style: AppTypography.body.copyWith(
-                        color: description.isEmpty ? AppColors.darkTextSecondary : const Color(0xFFCCCCCC),
-                        height: 1.6,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    // 标签
-                    Wrap(
-                      spacing: 8,
-                      children: tags.map((t) => Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: AppColors.accent.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(t, style: const TextStyle(
-                          color: AppColors.accent, fontSize: 12, fontWeight: FontWeight.w600,
-                        )),
-                      )).toList(),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          index,
+          style: AppTypography.numberLarge.copyWith(
+            fontSize: 32,
+            color: AppColors.accent,
+            fontWeight: FontWeight.w900,
+            letterSpacing: -1,
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          title,
+          style: AppTypography.displaySmall.copyWith(
+            fontSize: 22,
+            color: AppColors.textPrimaryFor(isDark),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          style: AppTypography.body.copyWith(
+            color: AppColors.textSecondaryFor(isDark),
+            fontSize: 12,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FieldLabel extends StatelessWidget {
+  final bool isDark;
+  final String label;
+  final String hint;
+
+  const _FieldLabel({
+    required this.isDark,
+    required this.label,
+    required this.hint,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Text(
+          label,
+          style: AppTypography.label.copyWith(
+            color: AppColors.textPrimaryFor(isDark),
+            fontSize: 11,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          hint,
+          style: AppTypography.caption.copyWith(
+            color: AppColors.textTertiaryFor(isDark),
+            fontSize: 10,
+          ),
+        ),
+      ],
     );
   }
 }

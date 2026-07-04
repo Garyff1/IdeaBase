@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
+import 'repositories/idea_repository.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -12,36 +14,33 @@ void main() {
     statusBarColor: Colors.transparent,
     systemNavigationBarColor: Colors.transparent,
   ));
-  runApp(const IdeaBaseApp());
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<IdeaRepository>(
+          create: (_) => IdeaRepository(),
+        ),
+        ChangeNotifierProvider<ThemeNotifier>(
+          create: (_) => ThemeNotifier(),
+        ),
+      ],
+      child: const IdeaBaseApp(),
+    ),
+  );
 }
 
-class IdeaBaseApp extends StatefulWidget {
+class IdeaBaseApp extends StatelessWidget {
   const IdeaBaseApp({super.key});
-
-  // ignore: library_private_types_in_public_api
-  static _IdeaBaseAppState? of(BuildContext context) {
-    return context.findAncestorStateOfType<_IdeaBaseAppState>();
-  }
-
-  @override
-  State<IdeaBaseApp> createState() => _IdeaBaseAppState();
-}
-
-class _IdeaBaseAppState extends State<IdeaBaseApp> {
-  bool _isDarkMode = true;
-
-  void toggleTheme() {
-    setState(() => _isDarkMode = !_isDarkMode);
-  }
 
   @override
   Widget build(BuildContext context) {
+    final themeNotifier = context.watch<ThemeNotifier>();
     return MaterialApp(
       title: '创意库 IdeaBase',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      theme: AppTheme.lightTheme(),
+      darkTheme: AppTheme.darkTheme(),
+      themeMode: themeNotifier.themeMode,
       home: const SplashScreen(),
     );
   }

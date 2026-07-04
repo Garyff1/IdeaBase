@@ -1,13 +1,16 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import '../screens/home_screen.dart';
-import '../screens/upload_screen.dart';
-import '../screens/profile_screen.dart';
-import '../screens/search_screen.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_typography.dart';
+import 'package:flutter/services.dart';
+import 'screens/home_screen.dart';
+import 'screens/upload_screen.dart';
+import 'screens/profile_screen.dart';
+import 'screens/search_screen.dart';
+import 'theme/app_colors.dart';
+import 'theme/app_typography.dart';
+import 'widgets/pressable.dart';
+import 'animations/spring_animation.dart';
 
-/// 底部导航栏 4 个 tab + 磨砂半透明效果
+/// 底部导航栏——磨砂玻璃 + 选中展开 pill + 弹簧按压
 class AppNavigation extends StatefulWidget {
   const AppNavigation({super.key});
 
@@ -30,61 +33,83 @@ class _AppNavigationState extends State<AppNavigation>
   @override
   void initState() {
     super.initState();
-    _bounceControllers = List.generate(4, (_) => AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 400),
-    ));
+    _bounceControllers = List.generate(
+      4,
+      (_) => AnimationController(
+        vsync: this,
+        duration: AppDurations.fabRotation,
+      ),
+    );
   }
 
   @override
   void dispose() {
-    for (final c in _bounceControllers) { c.dispose(); }
+    for (final c in _bounceControllers) {
+      c.dispose();
+    }
     super.dispose();
   }
 
   void _onTabTapped(int index) {
     if (index == _currentIndex) return;
+    HapticFeedback.selectionClick();
     setState(() => _currentIndex = index);
-    _bounceControllers[index].forward().then((_) => _bounceControllers[index].reverse());
+    _bounceControllers[index]
+        .forward()
+        .then((_) => _bounceControllers[index].reverse());
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? AppColors.darkBg : AppColors.lightBg;
 
     return Scaffold(
       body: IndexedStack(index: _currentIndex, children: _screens),
-      bottomNavigationBar: ClipRect(
+      extendBody: true,
+      bottomNavigationBar: ClipRRect(
         child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
           child: Container(
             decoration: BoxDecoration(
-              color: bgColor.withValues(alpha: 0.75),
+              color: AppColors.bgFor(isDark).withValues(alpha: 0.72),
               border: Border(
                 top: BorderSide(
-                  color: isDark ? AppColors.darkDivider : AppColors.lightDivider,
-                  width: 0.3,
+                  color: AppColors.dividerFor(isDark),
+                  width: 0.5,
                 ),
               ),
             ),
             padding: EdgeInsets.only(
-              bottom: MediaQuery.of(context).padding.bottom + 4,
+              bottom: MediaQuery.of(context).padding.bottom + 6,
             ),
             child: SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: List.generate(4, (i) => _NavBarItem(
-                    icon: [Icons.home_outlined, Icons.search_outlined, Icons.add_circle_outline, Icons.person_outline][i],
-                    selectedIcon: [Icons.home_rounded, Icons.search_rounded, Icons.add_circle_rounded, Icons.person_rounded][i],
-                    label: ['首页', '探索', '上传', '我的'][i],
-                    isSelected: i == _currentIndex,
-                    bounceController: _bounceControllers[i],
-                    onTap: () => _onTabTapped(i),
-                  )),
+                  children: List.generate(
+                    4,
+                    (i) => _NavBarItem(
+                      icon: [
+                        Icons.home_outlined,
+                        Icons.explore_outlined,
+                        Icons.add_circle_outline,
+                        Icons.person_outline,
+                      ][i],
+                      selectedIcon: [
+                        Icons.home_rounded,
+                        Icons.explore_rounded,
+                        Icons.add_circle_rounded,
+                        Icons.person_rounded,
+                      ][i],
+                      label: ['首页', '探索', '上传', '我的'][i],
+                      isSelected: i == _currentIndex,
+                      bounceController: _bounceControllers[i],
+                      onTap: () => _onTabTapped(i),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -103,49 +128,76 @@ class _NavBarItem extends StatelessWidget {
   final VoidCallback onTap;
 
   const _NavBarItem({
-    required this.icon, required this.selectedIcon, required this.label,
-    required this.isSelected, required this.bounceController, required this.onTap,
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.isSelected,
+    required this.bounceController,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final bounceAnim = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.3), weight: 40),
-      TweenSequenceItem(tween: Tween(begin: 1.3, end: 1.0), weight: 60),
-    ]).animate(CurvedAnimation(
-      parent: bounceController,
-      curve: Curves.easeOutBack,
-    ));
+      TweenSequenceItem(
+          tween: Tween(begin: 1.0, end: 1.28), weight: 40),
+      TweenSequenceItem(
+          tween: Tween(begin: 1.28, end: 1.0), weight: 60),
+    ]).animate(
+      CurvedAnimation(
+        parent: bounceController,
+        curve: SpringCurves.pressRebound,
+      ),
+    );
 
-    return GestureDetector(
+    return Pressable(
       onTap: onTap,
-      behavior: HitTestBehavior.opaque,
+      pressedScale: 0.92,
       child: AnimatedBuilder(
         animation: bounceAnim,
         builder: (context, _) {
-          return Transform.scale(
-            scale: bounceAnim.value,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              decoration: BoxDecoration(
-                color: isSelected ? AppColors.accent.withValues(alpha: 0.12) : Colors.transparent,
-                borderRadius: BorderRadius.circular(100),
-              ),
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: SpringCurves.fastElastic,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? AppColors.accent.withValues(alpha: 0.14)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(100),
+            ),
+            child: Transform.scale(
+              scale: bounceAnim.value,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     isSelected ? selectedIcon : icon,
                     size: isSelected ? 24 : 22,
-                    color: isSelected ? AppColors.accent : AppColors.darkTextSecondary,
+                    color: isSelected
+                        ? AppColors.accent
+                        : AppColors.textSecondaryFor(isDark),
                   ),
-                  if (isSelected) ...[
-                    const SizedBox(width: 6),
-                    Text(label, style: AppTypography.label.copyWith(
-                      color: AppColors.accent, fontWeight: FontWeight.w700,
-                    )),
-                  ],
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: SpringCurves.fastElastic,
+                    child: isSelected
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(width: 6),
+                              Text(
+                                label,
+                                style: AppTypography.label.copyWith(
+                                  color: AppColors.accent,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                 ],
               ),
             ),

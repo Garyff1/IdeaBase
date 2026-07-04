@@ -3,7 +3,6 @@
 .packages
 *.iml
 build/
-*.lock
 
 # Android
 android/.gradle/
