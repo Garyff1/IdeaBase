@@ -85,8 +85,9 @@ class AppTypography {
 
   /// 生成完整的 TextTheme
   static TextTheme textTheme({required bool isDark}) {
-    final primary = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
-    final secondary = AppColors.darkTextSecondary;
+    final primary =
+        isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
+    const secondary = AppColors.darkTextSecondary;
 
     return TextTheme(
       displayLarge: displayLarge.copyWith(color: primary),

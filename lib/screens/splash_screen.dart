@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../animations/app_motion.dart';
 import '../navigation/app_navigation.dart';
+import '../repositories/app_settings_repository.dart';
+import '../widgets/creative_background.dart';
 
 /// Splash / 启动页
 /// 纯黑背景，「创意库」80sp 从中心缩放出现（scale 0→1 + opacity）
@@ -54,7 +59,7 @@ class _SplashScreenState extends State<SplashScreen>
         Navigator.of(context).pushReplacement(
           PageRouteBuilder(
             pageBuilder: (_, __, ___) => const AppNavigation(),
-            transitionDuration: const Duration(milliseconds: 600),
+            transitionDuration: AppMotion.slow,
             transitionsBuilder: (_, anim, __, child) {
               return FadeTransition(
                 opacity: anim,
@@ -82,39 +87,44 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final settings = context.watch<AppSettingsRepository>();
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
-      body: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final compress = _compressAnim.value;
-          final scaleY = 1 - compress * 0.3;
-          final opacity = _opacityAnim.value * (1 - compress);
+      body: CreativeBackground(
+        enabled: settings.dynamicBackgroundEnabled,
+        intensity: 0.85,
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final compress = _compressAnim.value;
+            final scaleY = 1 - compress * 0.3;
+            final opacity = _opacityAnim.value * (1 - compress);
 
-          return Opacity(
-            opacity: opacity,
-            child: Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.diagonal3Values(1.0, scaleY, 1.0)
-                ..setTranslationRaw(0, -compress * 300, 0),
-              child: Center(
-                child: Transform.scale(
-                  scale: _scaleAnim.value,
-                  child: const Text(
-                    '创意库',
-                    style: TextStyle(
-                      fontSize: 80,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                      letterSpacing: -3,
-                      height: 1,
+            return Opacity(
+              opacity: opacity,
+              child: Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.diagonal3Values(1.0, scaleY, 1.0)
+                  ..setTranslationRaw(0, -compress * 300, 0),
+                child: Center(
+                  child: Transform.scale(
+                    scale: _scaleAnim.value,
+                    child: const Text(
+                      '创意库',
+                      style: TextStyle(
+                        fontSize: 80,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        letterSpacing: 0,
+                        height: 1,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

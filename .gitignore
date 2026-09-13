@@ -1,18 +1,29 @@
-﻿# Flutter
+﻿# Flutter / Dart
 .dart_tool/
 .packages
-*.iml
+.flutter-plugins-dependencies
 build/
-*.lock
+*.iml
+
+# 构建产物（APK / AAB / 测试验收材料）
+release/
+*.apk
+*.aab
+*.ipa
 
 # Android
 android/.gradle/
+android/.kotlin/
 android/local.properties
 android/app/google-services.json
+android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
 
 # iOS
 ios/Pods/
 ios/.symlinks/
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+ios/Flutter/ephemeral/
 
 # IDE
 .idea/
@@ -21,3 +32,6 @@ ios/.symlinks/
 # OS
 .DS_Store
 Thumbs.db
+
+# 日志
+*.log

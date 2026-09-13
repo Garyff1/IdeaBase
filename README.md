@@ -1,61 +1,62 @@
-<div align="center">
-  <h1 align="center">💡 创意库 · IdeaBase</h1>
-  <p align="center">
-    <strong>灵感收集 · 创意管理 · 瀑布流展示</strong>
-  </p>
-  <p align="center">
-    一个用 Flutter 构建的创意灵感管理应用——随时随地捕捉你的灵感火花。
-  </p>
-  <p align="center">
-    <a href="#-功能特性">功能特性</a> ·
-    <a href="#-快速开始">快速开始</a> ·
-    <a href="#-项目结构">项目结构</a> ·
-    <a href="#-技术栈">技术栈</a> ·
-    <a href="#-开发路线">开发路线</a>
-  </p>
-</div>
+# 💡 创意库 · IdeaBase
 
-<br/>
+**灵感收集 · 创意管理 · 完全离线**
+
+一个用 Flutter 构建的本地创意灵感管理应用——随时随地捕捉你的灵感火花，数据只保存在你的设备上。
+
+[功能特性](#-功能特性) · [快速开始](#-快速开始) · [项目结构](#-项目结构) · [技术栈](#-技术栈) · [版本记录](#-版本记录)
 
 ---
 
 ## ✨ 功能特性
 
-### 🏠 灵感瀑布流
-- **双列瀑布流** 展示所有灵感，浏览体验流畅
+### 🏠 灵感浏览
+- **瀑布流 / 紧凑列表** 双视图，一键切换
 - **分类筛选** — 10 个分类标签（设计/技术/文字/视觉/商业/艺术/音乐/教育/生活/科学）
-- **排序切换** — 按创建时间、点赞数、收藏数排序
-- **搜索直达** — 首页快速搜索入口
+- **排序切换** — 按创建时间、更新时间、最近浏览、收藏优先排序
+- **灵感集筛选** — 按主题整理，支持"未归集"快速过滤
+- **快速搜索** — 首页内联搜索，输入防抖，即打即搜
 
 ### 📄 灵感详情
-- 完整展示灵感内容、标签、分类
-- 点赞、收藏、评论数展示
-- 支持图片/封面/视频链接
-- 编辑灵感内容
+- 完整展示灵感内容、标签、分类与灵感集
+- 收藏、归档、编辑、删除一键操作
+- 支持图片封面（复制到应用内部目录，便于备份迁移）
+- 记录浏览历史
 
-### 🔍 全文搜索
-- 搜索标题、描述和标签
-- 实时过滤，即打即搜
-- 搜索结果高亮展示
+### 🔍 组合搜索
+- 搜索标题、描述、分类、标签或灵感集
+- 分类 / 灵感集 / 归档状态组合筛选
+- 热门标签云，点击即搜
 
 ### 📤 上传灵感
-- **四步引导式上传**：标题 → 内容 → 分类标签 → 图片
-- 分类选择 + 自定义标签
-- 支持图片上传预览
-- 编辑已有灵感
+- **四步引导式上传**：封面 → 标题描述 → 标签 → 预览
+- 分类选择 + 自定义标签 + 灵感集归属
+- 支持编辑已有灵感
+
+### 🤖 AI 灵感助手（本地模拟）
+- 生成标题、总结摘要、推荐标签、推荐分类、扩写灵感
+- 完全离线运行，不联网、不需要 API Key
+- 建议先预览再应用，交互结构已为接入真实模型预留
+
+### 📁 灵感集
+- 创建 / 编辑 / 删除灵感集
+- 批量移动灵感到灵感集
+- 删除灵感集不会删除其中灵感
 
 ### 👤 个人主页
-- 管理我的所有灵感
-- 查看收藏的灵感
-- 查看最近浏览记录
-- 支持删除和归档
-- 深色/浅色主题一键切换
+- 我的灵感 / 我的收藏 / 最近浏览 / 已归档 四个分区
+- 统计面板与批量操作（收藏/归档/移动/删除）
+- 长按进入多选模式，带触感反馈
+
+### 💾 数据备份
+- **JSON 备份**：快速导出文字、灵感集与设置
+- **完整备份包（ZIP）**：连同本地图片一起打包
+- 支持追加恢复与覆盖恢复，自动识别备份格式
 
 ### 🎨 视觉体验
-- **深色/浅色双主题**，自由切换
-- **弹簧交互动画**，手感流畅
-- **渐变创意背景**，视觉吸引力
-- 分类颜色标签系统
+- **深色 / 浅色 / 跟随系统** 三种外观模式，设置持久化
+- 动态渐变创意背景（可关闭省电）
+- 弹簧式按压反馈动画
 
 ---
 
@@ -64,7 +65,7 @@
 ### 前置要求
 
 | 工具 | 版本要求 |
-|------|----------|
+| --- | --- |
 | Flutter | ^3.5.0 |
 | Dart SDK | ^3.5.0 |
 | Android SDK | API 23+ |
@@ -90,11 +91,18 @@ flutter run
 # Debug 版本
 flutter build apk --debug
 
-# Release 版本
+# Release 版本（已开启 R8 混淆与资源压缩）
 flutter build apk --release
 ```
 
-APK 输出路径：`build/app/outputs/flutter-apk/app-debug.apk`
+APK 输出路径：`build/app/outputs/flutter-apk/`
+
+### 测试与静态检查
+
+```bash
+flutter analyze
+flutter test
+```
 
 ---
 
@@ -102,32 +110,45 @@ APK 输出路径：`build/app/outputs/flutter-apk/app-debug.apk`
 
 ```
 lib/
-├── main.dart                          # 应用入口，主题配置
+├── main.dart                          # 应用入口，依赖注入与主题
 ├── models/
-│   └── idea.dart                      # 灵感数据模型 + 模拟数据
+│   ├── idea.dart                      # 灵感数据模型 + 示例数据
+│   ├── idea_collection.dart           # 灵感集模型
+│   └── ai_suggestion.dart             # AI 建议模型
 ├── repositories/
-│   └── idea_repository.dart           # 数据仓库（Provider 状态管理）
+│   ├── idea_repository.dart           # 数据仓库（索引 + 缓存 + 持久化）
+│   └── app_settings_repository.dart   # 设置仓库（排序/视图/主题）
+├── services/
+│   ├── ai_assistant_service.dart      # 本地模拟 AI
+│   ├── backup_service.dart            # JSON / ZIP 备份与恢复
+│   └── image_storage_service.dart     # 图片选择与存储
 ├── screens/
-│   ├── splash_screen.dart             # 闪屏页
-│   ├── home_screen.dart               # 首页（瀑布流 + 分类过滤）
-│   ├── idea_detail_screen.dart        # 灵感详情页
-│   ├── search_screen.dart             # 全文搜索页
-│   ├── upload_screen.dart             # 上传/编辑灵感页
-│   └── profile_screen.dart            # 个人主页
+│   ├── splash_screen.dart             # 闪屏
+│   ├── home/                          # 首页（瀑布流 + 筛选）
+│   ├── detail/                        # 灵感详情
+│   ├── search/                        # 组合搜索
+│   ├── upload/                        # 四步上传 / 编辑
+│   ├── profile/                       # 个人主页
+│   ├── collections/                   # 灵感集管理
+│   └── settings/                      # 设置
 ├── widgets/
-│   ├── staggered_idea_card.dart       # 瀑布流卡片组件
-│   ├── animated_fab.dart              # 浮动按钮动画
-│   ├── creative_background.dart       # 渐变创意背景
+│   ├── staggered_idea_card.dart       # 杂志式灵感卡片
+│   ├── batch_action_bar.dart          # 通用批量操作栏
+│   ├── collection_picker.dart         # 灵感集选择器
+│   ├── confirm_dialog.dart            # 统一确认弹窗
+│   ├── empty_state.dart               # 统一空状态
+│   ├── ai_assistant_sheet.dart        # AI 助手面板
+│   ├── creative_background.dart       # 渐变动态背景
+│   ├── local_idea_image.dart          # 本地图片加载（带解码尺寸优化）
+│   ├── animated_fab.dart              # 悬浮按钮
 │   └── pressable.dart                 # 按压反馈封装
 ├── navigation/
 │   └── app_navigation.dart            # 底部导航栏
-├── theme/
-│   ├── app_colors.dart                # 颜色系统
-│   ├── app_typography.dart            # 字体排版
-│   └── app_theme.dart                 # 主题配置（深色/浅色）
-└── animations/
-    ├── spring_animation.dart          # 弹簧动画
-    └── app_motion.dart                # 运动动画封装
+├── theme/                             # 颜色 / 字体 / 主题
+├── animations/
+│   └── app_motion.dart                # 动效时长、曲线与路由
+└── utils/
+    └── app_date_formats.dart          # 共享日期格式化器
 ```
 
 ---
@@ -135,56 +156,29 @@ lib/
 ## 🛠 技术栈
 
 | 技术 | 用途 |
-|------|------|
+| --- | --- |
 | **Flutter** | 跨平台 UI 框架 |
-| **Dart** | 开发语言 |
 | **Provider** | 状态管理 |
-| **flutter_staggered_grid_view** | 瀑布流布局 |
-| **google_fonts** | 字体排版 |
-| **cached_network_image** | 图片缓存 |
-| **shimmer** | 骨架屏加载占位 |
-| **video_player** | 视频播放 |
-| **share_plus** | 分享功能 |
-| **intl** | 国际化/日期格式化 |
+| **path_provider** | 本地文件路径 |
+| **archive** | ZIP 完整备份 |
+| **share_plus** | 备份文件分享 |
+| **intl** | 日期格式化 |
 
 ---
 
-## 🧪 示例数据
+## 📌 版本记录
 
-项目内置了 **10 条精选示例灵感**（涵盖所有分类），启动即可体验完整功能：
+### v2.1.0
+- **性能**：仓库层引入 id 索引与搜索缓存，查找/搜索从 O(n²) 降为 O(n)；进详情页不再重复写盘；列表图片按目标尺寸解码，降低内存占用
+- **体验**：新增深色/浅色/跟随系统外观切换（持久化）；首页与搜索输入防抖；统一空状态与确认弹窗；多选触感反馈
+- **结构**：超大页面拆分为 `screens/<模块>/` 目录，公共组件抽取复用；删除死代码与未使用依赖
+- **构建**：移除 5 个未使用依赖，Release 包开启 R8 + 资源压缩，移除联网权限，APK 体积明显减小
 
-> AI 个人知识图谱构建器 · 每天一句话日记 · 颜色转声音实验 ·
-> 城市苔藓地图 · 匿名职业反馈平台 · 五感调色盘 ·
-> 情绪化学实验 · 瞬间重播 · 慢阅读社交 · 月亮邮局
+### v2.0.0
+- 新增 AI 灵感助手（本地模拟）、灵感集、完整备份、设置页、批量操作
 
----
-
-## 🗺 开发路线
-
-### ✅ 已完成
-
-- 项目脚手架搭建
-- 深色/浅色双主题
-- 灵感瀑布流展示 + 分类标签筛选
-- 灵感详情页
-- 四步引导式上传灵感
-- 全文搜索
-- 个人主页（管理/收藏/浏览记录）
-- 弹簧交互动画
-- 编辑与删除灵感
-- APK 编译通过
-
-### 📌 规划中
-
-- [ ] 后端 API 接入（数据持久化）
-- [ ] 本地 SQLite 离线存储
-- [ ] 用户登录注册
-- [ ] 点赞/收藏/评论互动
-- [ ] 图片选择器（相册/相机）
-- [ ] 推送通知
-- [ ] iOS 版本构建
-- [ ] 云端同步
-- [ ] 多语言支持
+### v1.0.0
+- 首个版本：瀑布流、分类筛选、搜索、上传、个人主页、深色主题
 
 ---
 
@@ -194,8 +188,5 @@ lib/
 
 ---
 
-<div align="center">
-  <sub>Built with ❤️ using Flutter</sub>
-  <br/>
-  <sub>© 2026 Garyff1 · <a href="https://github.com/Garyff1/IdeaBase">GitHub</a></sub>
-</div>
+Built with ❤️ using Flutter  
+© 2026 Garyff1 · [GitHub](https://github.com/Garyff1/IdeaBase)

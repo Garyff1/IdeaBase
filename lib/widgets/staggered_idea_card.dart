@@ -1,206 +1,190 @@
 import 'package:flutter/material.dart';
+
+import '../animations/app_motion.dart';
 import '../models/idea.dart';
+import '../screens/detail/idea_detail_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
-import '../screens/idea_detail_screen.dart';
+import 'pressable.dart';
+import 'local_idea_image.dart';
 
-/// 交错式创意卡片
-/// 奇数宽度 65%，偶数宽度 100%，营造阅读节奏
-/// 封面图 4:3，标题 20sp 粗体，进入视口时从下方淡入
-class StaggeredIdeaCard extends StatefulWidget {
+/// 杂志式灵感卡片
+/// - 大封面 + 分类彩色角标
+/// - 清晰信息层级：分类 → 标题 → 描述 → 元数据
+/// - 宽窄交替形成节奏感
+class StaggeredIdeaCard extends StatelessWidget {
   final Idea idea;
   final int index;
-  final bool isVisible;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final bool isSelected;
+  final String? collectionName;
 
   const StaggeredIdeaCard({
     super.key,
     required this.idea,
     required this.index,
-    this.isVisible = true,
+    this.onTap,
+    this.onLongPress,
+    this.isSelected = false,
+    this.collectionName,
   });
 
   @override
-  State<StaggeredIdeaCard> createState() => _StaggeredIdeaCardState();
-}
-
-class _StaggeredIdeaCardState extends State<StaggeredIdeaCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<Offset> _slideAnim;
-  late final Animation<double> _opacityAnim;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-    );
-
-    final delay = widget.index * 0.08;
-    _slideAnim = Tween<Offset>(
-      begin: const Offset(0, 0.06),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: Interval(delay, delay + 0.2, curve: Curves.easeOutCubic),
-    ));
-
-    _opacityAnim = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Interval(delay, delay + 0.15, curve: Curves.easeOut),
-      ),
-    );
-
-    if (widget.isVisible) _controller.forward();
-  }
-
-  @override
-  void didUpdateWidget(StaggeredIdeaCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.isVisible && !_controller.isCompleted) {
-      _controller.forward();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final isNarrow = widget.index.isOdd;
+    final isNarrow = index.isOdd;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final gradient = AppColors.gradientForCategory(idea.category);
 
     return Align(
       alignment: Alignment.centerLeft,
       child: FractionallySizedBox(
-        widthFactor: isNarrow ? 0.65 : 1.0,
-        child: FadeTransition(
-          opacity: _opacityAnim,
-          child: SlideTransition(
-            position: _slideAnim,
-            child: GestureDetector(
-              onTap: () {
+        widthFactor: isNarrow ? 0.62 : 1.0,
+        child: Pressable(
+          onTap: onTap ??
+              () {
                 Navigator.of(context).push(
-                  PageRouteBuilder(
-                    pageBuilder: (_, __, ___) => IdeaDetailScreen(idea: widget.idea),
-                    transitionDuration: const Duration(milliseconds: 400),
-                    reverseTransitionDuration: const Duration(milliseconds: 350),
-                    transitionsBuilder: (_, anim, __, child) {
-                      return FadeTransition(
-                        opacity: anim,
-                        child: ScaleTransition(
-                          scale: Tween<double>(begin: 0.95, end: 1.0).animate(
-                            CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
-                          ),
-                          child: child,
-                        ),
-                      );
-                    },
-                  ),
+                  AppMotion.route(IdeaDetailScreen(ideaId: idea.id)),
                 );
               },
-              child: Container(
-                margin: EdgeInsets.only(
-                  right: isNarrow ? 16 : 0,
-                  bottom: 20,
+          onLongPress: onLongPress,
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            margin: EdgeInsets.only(
+              right: isNarrow ? 14 : 0,
+              bottom: 18,
+            ),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? AppColors.darkSurfaceElevated
+                  : AppColors.lightSurfaceElevated,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: isSelected
+                    ? AppColors.accent
+                    : (isDark
+                        ? Colors.white.withValues(alpha: 0.04)
+                        : Colors.black.withValues(alpha: 0.04)),
+                width: isSelected ? 1.5 : 0.8,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.05),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 封面图（4:3）
-                    _buildCover(),
-                    const SizedBox(height: 14),
-                    // 标签
-                    if (widget.idea.tags.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          children: widget.idea.tags.take(2).map((tag) {
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: Container(
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildCover(gradient, isDark),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (idea.tags.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Wrap(
+                            spacing: 5,
+                            runSpacing: 5,
+                            children: idea.tags.take(2).map((tag) {
+                              return Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 3,
-                                ),
+                                    horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: AppColors.accent.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(4),
+                                  color: gradient[0].withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
                                   tag,
                                   style: AppTypography.caption.copyWith(
-                                    color: AppColors.accent,
+                                    color: gradient[0],
                                     fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.5,
+                                    letterSpacing: 0.3,
+                                    fontSize: 10,
                                   ),
                                 ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                    // 标题
-                    Text(
-                      widget.idea.title,
-                      style: AppTypography.headline.copyWith(
-                        fontSize: isNarrow ? 20 : 22,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 10),
-                    // 作者信息
-                    Row(
-                      children: [
-                        Container(
-                          width: 24,
-                          height: 24,
-                          decoration: const BoxDecoration(
-                            color: AppColors.darkDivider,
-                            shape: BoxShape.circle,
+                              );
+                            }).toList(),
                           ),
-                          child: Center(
-                            child: Text(
-                              widget.idea.authorName.isNotEmpty
-                                  ? widget.idea.authorName[0]
-                                  : '?',
-                              style: const TextStyle(
-                                color: AppColors.darkTextSecondary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
+                        ),
+                      Text(
+                        idea.title,
+                        style: AppTypography.headline.copyWith(
+                          fontSize: isNarrow ? 18 : 20,
+                          height: 1.25,
+                          color: isDark
+                              ? AppColors.darkTextPrimary
+                              : AppColors.lightTextPrimary,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        idea.description,
+                        style: AppTypography.body.copyWith(
+                          color: AppColors.darkTextSecondary,
+                          fontSize: 12.5,
+                          height: 1.5,
+                        ),
+                        maxLines: isNarrow ? 2 : 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Container(
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: gradient,
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Center(
+                              child: Text(
+                                idea.authorName.isNotEmpty
+                                    ? idea.authorName[0]
+                                    : '?',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          widget.idea.authorName,
-                          style: AppTypography.body.copyWith(
-                            color: AppColors.darkTextSecondary,
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              idea.authorName,
+                              style: AppTypography.body.copyWith(
+                                color: AppColors.darkTextSecondary,
+                                fontSize: 11.5,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
-                        const Spacer(),
-                        Icon(
-                          Icons.favorite_border_rounded,
-                          size: 14,
-                          color: AppColors.darkTextSecondary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          _formatCount(widget.idea.likes),
-                          style: AppTypography.caption.copyWith(
-                            color: AppColors.darkTextSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                          if (idea.isFavorited)
+                            const Icon(
+                              Icons.bookmark_rounded,
+                              size: 15,
+                              color: AppColors.accent,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
@@ -208,71 +192,144 @@ class _StaggeredIdeaCardState extends State<StaggeredIdeaCard>
     );
   }
 
-  Widget _buildCover() {
+  Widget _buildCover(List<Color> gradient, bool isDark) {
     return AspectRatio(
-      aspectRatio: 4 / 3,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          color: AppColors.darkSurface,
-        ),
-        clipBehavior: Clip.antiAlias,
+      aspectRatio: 16 / 10,
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(21)),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // 封面占位渐变 (模拟图片)
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    _coverColor(),
-                    _coverColor().withValues(alpha: 0.6),
-                  ],
+            LocalIdeaImage(
+              imagePath: idea.imagePath,
+              cacheWidth: 960,
+              fallback: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: gradient,
+                  ),
                 ),
+                child: _CoverPattern(color: gradient[0]),
               ),
             ),
-            // 类别标签水印
-            Positioned(
-              top: 12,
-              left: 12,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            // 底部渐变遮罩，增强角标可读性
+            Positioned.fill(
+              child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: AppColors.darkBg.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  widget.idea.category,
-                  style: AppTypography.caption.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.35),
+                    ],
+                    stops: const [0.55, 1],
                   ),
                 ),
               ),
             ),
+            // 分类角标
+            Positioned(
+              top: 12,
+              left: 12,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    width: 0.5,
+                  ),
+                ),
+                child: Text(
+                  idea.category,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.3,
+                  ),
+                ),
+              ),
+            ),
+            // 收藏标记
+            if (idea.isFavorited)
+              Positioned(
+                top: 12,
+                right: 12,
+                child: Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.bookmark_rounded,
+                    color: AppColors.accent,
+                    size: 14,
+                  ),
+                ),
+              ),
+            if (isSelected)
+              const Positioned(
+                top: 12,
+                right: 12,
+                child: CircleAvatar(
+                  radius: 14,
+                  backgroundColor: AppColors.accent,
+                  child:
+                      Icon(Icons.check_rounded, color: Colors.white, size: 18),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
+}
 
-  Color _coverColor() {
-    final colors = [
-      const Color(0xFFFF5533),
-      const Color(0xFF3366FF),
-      const Color(0xFFFFCC33),
-      const Color(0xFF33CC66),
-      const Color(0xFF9933FF),
-      const Color(0xFFFF66AA),
+/// 封面图案：在没有图片时提供视觉纹理
+class _CoverPattern extends StatelessWidget {
+  final Color color;
+
+  const _CoverPattern({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.infinite,
+      painter: _PatternPainter(color: color),
+    );
+  }
+}
+
+class _PatternPainter extends CustomPainter {
+  final Color color;
+
+  _PatternPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.08)
+      ..style = PaintingStyle.fill;
+    // 几何点缀
+    final circles = [
+      Offset(size.width * 0.78, size.height * 0.28),
+      Offset(size.width * 0.22, size.height * 0.72),
+      Offset(size.width * 0.5, size.height * 0.5),
     ];
-    return colors[widget.idea.id.hashCode.abs() % colors.length];
+    final radii = [size.width * 0.18, size.width * 0.14, size.width * 0.08];
+    for (var i = 0; i < circles.length; i++) {
+      canvas.drawCircle(circles[i], radii[i], paint);
+    }
   }
 
-  String _formatCount(int count) {
-    if (count >= 10000) return '${(count / 1000).toStringAsFixed(1)}k';
-    if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}k';
-    return count.toString();
-  }
+  @override
+  bool shouldRepaint(covariant _PatternPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

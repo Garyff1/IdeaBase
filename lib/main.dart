@@ -1,47 +1,60 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:provider/provider.dart';
+
+import 'repositories/app_settings_repository.dart';
+import 'repositories/idea_repository.dart';
 import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setPreferredOrientations([
+  await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
   ]);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     systemNavigationBarColor: Colors.transparent,
   ));
-  runApp(const IdeaBaseApp());
+
+  final documentsDir = await getApplicationDocumentsDirectory();
+  final ideaRepository = IdeaRepository(
+    storageFile: File('${documentsDir.path}/idea_base_ideas_v1.json'),
+  );
+  await ideaRepository.load();
+  final settingsRepository = AppSettingsRepository(
+    storageFile: File('${documentsDir.path}/idea_base_settings_v1.json'),
+  );
+  await settingsRepository.load();
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<IdeaRepository>.value(value: ideaRepository),
+        ChangeNotifierProvider<AppSettingsRepository>.value(
+          value: settingsRepository,
+        ),
+      ],
+      child: const IdeaBaseApp(),
+    ),
+  );
 }
 
-class IdeaBaseApp extends StatefulWidget {
+class IdeaBaseApp extends StatelessWidget {
   const IdeaBaseApp({super.key});
-
-  // ignore: library_private_types_in_public_api
-  static _IdeaBaseAppState? of(BuildContext context) {
-    return context.findAncestorStateOfType<_IdeaBaseAppState>();
-  }
-
-  @override
-  State<IdeaBaseApp> createState() => _IdeaBaseAppState();
-}
-
-class _IdeaBaseAppState extends State<IdeaBaseApp> {
-  bool _isDarkMode = true;
-
-  void toggleTheme() {
-    setState(() => _isDarkMode = !_isDarkMode);
-  }
 
   @override
   Widget build(BuildContext context) {
+    final themeMode = context.watch<AppSettingsRepository>().themeMode;
     return MaterialApp(
-      title: '创意库 IdeaBase',
+      title: 'IdeaBase',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      themeMode: themeMode,
       home: const SplashScreen(),
     );
   }
